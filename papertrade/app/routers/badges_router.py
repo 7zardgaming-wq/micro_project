@@ -17,8 +17,7 @@ def get_badges(
 
 
 def award_badge(db: Session, user_id: int, badge_name: str) -> models.Badge:
-    """Call this from trade_service or elsewhere once achievement logic is defined,
-    e.g. award_badge(db, user.id, 'First Trade') after a user's first buy."""
+    """Awards a badge to a user if they haven't already earned it."""
     existing = (
         db.query(models.Badge)
         .filter(models.Badge.user_id == user_id, models.Badge.badge_name == badge_name)
@@ -32,3 +31,37 @@ def award_badge(db: Session, user_id: int, badge_name: str) -> models.Badge:
     db.commit()
     db.refresh(badge)
     return badge
+
+
+def check_and_award_badges(db: Session, user: models.User, transaction: models.Transaction) -> list:
+    """Evaluates gamification badges for the user based on their trading activity."""
+    awarded = []
+    
+    # 1. First Trade badge
+    tx_count = db.query(models.Transaction).filter(models.Transaction.user_id == user.id).count()
+    if tx_count >= 1:
+        if award_badge(db, user.id, "First Trade"):
+            awarded.append("First Trade")
+
+    # 2. Big Spender ($10,000+ single transaction)
+    if (transaction.price * transaction.quantity) >= 10000.0:
+        if award_badge(db, user.id, "Big Spender"):
+            awarded.append("Big Spender")
+
+    # 3. Diversified (holds 3+ distinct stock symbols)
+    holdings_count = (
+        db.query(models.Holding)
+        .filter(models.Holding.user_id == user.id, models.Holding.quantity > 0)
+        .count()
+    )
+    if holdings_count >= 3:
+        if award_badge(db, user.id, "Diversified Portfolio"):
+            awarded.append("Diversified Portfolio")
+
+    # 4. Profit Taker (executed first sell)
+    if transaction.type == models.TransactionType.SELL:
+        if award_badge(db, user.id, "Profit Taker"):
+            awarded.append("Profit Taker")
+
+    return awarded
+

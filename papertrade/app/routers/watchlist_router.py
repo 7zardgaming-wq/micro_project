@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from .. import models, auth
 from ..database import get_db
+from ..services.market_service import get_current_price
 
 router = APIRouter(prefix="/watchlist", tags=["Watchlist"])
 
@@ -18,9 +19,14 @@ def add_to_watchlist(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
-    symbol = request.symbol.upper()
+    symbol = request.symbol.strip().upper()
+    if not symbol:
+        raise HTTPException(status_code=400, detail="Symbol cannot be empty.")
 
-    # Ensure the stock exists in the reference table (create a bare-bones row if not)
+    # 1. Validate ticker exists by fetching price first
+    get_current_price(symbol)
+
+    # 2. Ensure stock exists in reference table
     stock = db.query(models.Stock).filter(models.Stock.symbol == symbol).first()
     if not stock:
         stock = models.Stock(symbol=symbol)
@@ -48,7 +54,7 @@ def remove_from_watchlist(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
-    symbol = symbol.upper()
+    symbol = symbol.strip().upper()
     item = (
         db.query(models.WatchlistItem)
         .filter(models.WatchlistItem.user_id == current_user.id, models.WatchlistItem.symbol == symbol)
@@ -72,4 +78,16 @@ def get_watchlist(
         .filter(models.WatchlistItem.user_id == current_user.id)
         .all()
     )
-    return [{"symbol": i.symbol, "added_at": i.added_at} for i in items]
+    result = []
+    for i in items:
+        try:
+            price = get_current_price(i.symbol)
+        except Exception:
+            price = None
+        result.append({
+            "symbol": i.symbol,
+            "added_at": i.added_at,
+            "current_price": price
+        })
+    return result
+

@@ -1,13 +1,14 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
+from typing import Optional
 from .models import TransactionType
 
 
 # ---------- Auth ----------
 class UserCreate(BaseModel):
-    username: str
-    email: EmailStr
-    password: str
+    username: str = Field(min_length=3, max_length=50, examples=["johndoe"])
+    email: EmailStr = Field(examples=["johndoe@example.com"])
+    password: str = Field(min_length=4, examples=["securepass123"])
 
 
 class UserOut(BaseModel):
@@ -32,8 +33,8 @@ class LoginRequest(BaseModel):
 
 # ---------- Trading ----------
 class TradeRequest(BaseModel):
-    symbol: str
-    quantity: int
+    symbol: str = Field(min_length=1, examples=["AAPL"])
+    quantity: int = Field(gt=0, examples=[5])
 
 
 class HoldingOut(BaseModel):
@@ -54,3 +55,30 @@ class TransactionOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# ---------- Portfolio & Watchlist Response Models ----------
+class PortfolioSummaryOut(BaseModel):
+    cash_balance: float
+    invested_value: float
+    net_worth: float
+
+
+class LeaderboardEntryOut(BaseModel):
+    rank: int
+    user_id: int
+    username: str
+    cash_balance: float
+    invested_value: float
+    net_worth: float
+
+
+class WatchlistItemOut(BaseModel):
+    symbol: str
+    added_at: datetime
+    current_price: Optional[float] = None
+
+
+class BadgeOut(BaseModel):
+    badge_name: str
+    earned_at: datetime

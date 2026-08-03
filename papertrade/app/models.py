@@ -2,7 +2,7 @@ from sqlalchemy import (
     Column, Integer, String, Float, ForeignKey, DateTime, Date, Enum, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
-from datetime import datetime
+from datetime import datetime, timezone
 import enum
 
 from .database import Base
@@ -21,7 +21,7 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     balance = Column(Float, default=100000.0)  # virtual cash balance
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     holdings = relationship("Holding", back_populates="owner", cascade="all, delete-orphan")
     transactions = relationship("Transaction", back_populates="owner", cascade="all, delete-orphan")
@@ -68,7 +68,7 @@ class Transaction(Base):
     type = Column(Enum(TransactionType), nullable=False)
     quantity = Column(Integer, nullable=False)
     price = Column(Float, nullable=False)  # price per share at execution time
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     owner = relationship("User", back_populates="transactions")
     stock = relationship("Stock", back_populates="transactions")
@@ -82,7 +82,7 @@ class WatchlistItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     symbol = Column(String, ForeignKey("stocks.symbol"), nullable=False)
-    added_at = Column(DateTime, default=datetime.utcnow)
+    added_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     owner = relationship("User", back_populates="watchlist_items")
     stock = relationship("Stock", back_populates="watchlist_items")
@@ -108,6 +108,7 @@ class Badge(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     badge_name = Column(String, nullable=False)
-    earned_at = Column(DateTime, default=datetime.utcnow)
+    earned_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     owner = relationship("User", back_populates="badges")
+

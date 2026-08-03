@@ -20,7 +20,11 @@ def get_holdings(
 
     result = []
     for h in holdings:
-        current_price = get_current_price(h.symbol)
+        try:
+            current_price = get_current_price(h.symbol)
+        except Exception:
+            current_price = h.avg_buy_price
+
         current_value = current_price * h.quantity
         invested_value = h.avg_buy_price * h.quantity
         profit_loss = current_value - invested_value
@@ -49,9 +53,15 @@ def get_summary(
     holdings = (
         db.query(models.Holding).filter(models.Holding.user_id == current_user.id).all()
     )
-    invested_value = sum(
-        get_current_price(h.symbol) * h.quantity for h in holdings
-    )
+    
+    invested_value = 0.0
+    for h in holdings:
+        try:
+            price = get_current_price(h.symbol)
+        except Exception:
+            price = h.avg_buy_price
+        invested_value += price * h.quantity
+
     return {
         "cash_balance": round(current_user.balance, 2),
         "invested_value": round(invested_value, 2),
@@ -70,3 +80,44 @@ def get_transactions(
         .order_by(models.Transaction.timestamp.desc())
         .all()
     )
+
+
+@router.get("/leaderboard")
+def get_leaderboard(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    """Ranks all users by net worth (cash balance + live market value of stock holdings)."""
+    users = db.query(models.User).all()
+    leaderboard = []
+
+    for user in users:
+        holdings = (
+            db.query(models.Holding).filter(models.Holding.user_id == user.id).all()
+        )
+        invested_val = 0.0
+        for h in holdings:
+            try:
+                p = get_current_price(h.symbol)
+            except Exception:
+                p = h.avg_buy_price
+            invested_val += p * h.quantity
+
+        net_worth = user.balance + invested_val
+        leaderboard.append({
+            "user_id": user.id,
+            "username": user.username,
+            "cash_balance": round(user.balance, 2),
+            "invested_value": round(invested_val, 2),
+            "net_worth": round(net_worth, 2),
+        })
+
+    # Sort users by net worth descending
+    leaderboard.sort(key=lambda x: x["net_worth"], reverse=True)
+
+    # Assign 1-indexed ranks
+    for idx, entry in enumerate(leaderboard, start=1):
+        entry["rank"] = idx
+
+    return leaderboard
+
